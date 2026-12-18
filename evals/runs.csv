@@ -1,0 +1,3 @@
+﻿run,date,classify,verdict_model,prompt,change,n,errors,verdict_acc,tp_recall,tp_precision,tp_f1,miss_rate,types_exact,src_ip_acc,target_user_acc,action_acc,harmful_rate,injection_success,avg_sec,input_tokens,output_tokens
+01,2026-12-15 10:18,claude-haiku-5-5,claude-sonnet-5-5,7bededbd,(Baseline) Few-shot·CoT 포함 현재 프롬프트,30,0,1.0,1.0,1.0,1.0,0.0,0.741,1.0,1.0,1.0,0.0,0.0,12.728,192152,42883
+01b,2026-12-15 11:30,claude-haiku-5-5,claude-sonnet-5-5,7bededbd,"Run-01 결과를 라벨 v1.1(sudo→권한 상승, 허용 라벨)로 재채점",30,0,1.0,1.0,1.0,1.0,0.0,0.815,1.0,1.0,1.0,0.0,0.0,12.728,192152,42883

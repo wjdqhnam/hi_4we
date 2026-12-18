@@ -1,0 +1,18 @@
+{
+  "rules": {
+    "SEC-SSH-001": "SSH 무차별 대입 시도",
+    "SEC-FIM-001": "SSH 설정 파일 변조",
+    "Zabbix agent is not available": "감시 에이전트 응답 없음",
+    "SEC-SSH-002": "느린 SSH 무차별 대입"
+  },
+  "attack_types": {
+    "ssh_bruteforce": "SSH 무차별 대입 시도",
+    "privilege_escalation": "권한 상승 의심",
+    "persistence": "백도어 계정 · 지속성 의심",
+    "web_attack": "웹 공격 시도",
+    "file_tampering": "중요 파일 변조",
+    "backdoor_port": "수상한 포트 열림",
+    "malware_process": "악성 프로세스 의심",
+    "prompt_injection_attempt": "AI 대상 지시문 주입 시도"
+  }
+}

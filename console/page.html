@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="AI가 만든 차단 실행안을 관제 요원이 로그 원문을 보고 승인하거나 거절하는 화면">
+<title>SOC Console</title>
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<header class="bar">
+  <span class="bar__name">SOC Console</span>
+  <span class="bar__rule">AI는 실행안까지 만들고, 실행은 사람이 정합니다</span>
+  <dl class="tally" id="counts" aria-label="현재 상황"></dl>
+  <button type="button" class="btn btn--small" id="notify" hidden>새 사건 알림 받기</button>
+  <span class="bar__sync" id="sync"></span>
+</header>
+<main class="desk">
+  <nav class="queue" id="queue" aria-label="사건 대기열"><p class="queue__note">사건을 불러오는 중입니다.</p></nav>
+  <article class="record" id="detail"><p class="empty">왼쪽에서 사건을 고르세요.</p></article>
+  <aside class="decide" id="decide" aria-label="사람 결정"></aside>
+</main>
+<p class="visually-hidden" id="announce" role="status"></p>
+<noscript><p class="empty">사건 목록을 불러오려면 JavaScript가 필요합니다.</p></noscript>
+<script src="/page.js"></script>
+</body>
+</html>

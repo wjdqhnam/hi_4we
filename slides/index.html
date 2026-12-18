@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zabbix + MCP 보안관제 Agent</title>
+<!-- 글꼴: 라틴은 Bricolage(제목)·Fraunces(본문), 한글은 도현(제목)·고운바탕(본문) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400;1,9..144,600&family=Do+Hyeon&family=Gowun+Batang:wght@400;700&display=swap">
+<style>
+/* ===========================================
+   THEME: 한 가지 잉크(검정)와 크림색 종이
+   색을 바꾸려면 --ink 하나만 바꾸면 된다
+   =========================================== */
+:root {
+    --stage-bg: #e8d7b6;
+    --slide-bg: #FAF1E2;
+    --paper: #FAF1E2;
+    --ink: #1A1714;
+    --ink-dp: #000000;
+    --ink-78: rgba(26, 23, 20, 0.78);
+    --ink-50: rgba(26, 23, 20, 0.5);
+    --ink-32: rgba(26, 23, 20, 0.32);
+    --display: 'Bricolage Grotesque', 'Do Hyeon', sans-serif;
+    --body: 'Fraunces', 'Gowun Batang', Georgia, serif;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE: viewport-base.css 전체
+   =========================================== */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+}
+
+/* ===========================================
+   SLIDE BASE: 종이 질감(4px 점무늬), 잉크 한 색, 쪽 번호
+   =========================================== */
+.slide { color: var(--ink); font-family: var(--body); padding: 110px 150px 150px; word-break: keep-all; overflow-wrap: break-word; transition: opacity 0.28s ease; }
+.slide::before { content: ""; position: absolute; inset: 0; background-image: radial-gradient(circle at 1px 1px, var(--ink-50) 0.5px, transparent 1px); background-size: 4px 4px; opacity: 0.1; pointer-events: none; }
+.pagenum { position: absolute; right: 80px; bottom: 56px; font-style: italic; font-size: 24px; }
+
+/* 제목: 굵은 대문자, 한글은 자간 0 */
+.disp { font-family: var(--display); font-weight: 800; text-transform: uppercase; letter-spacing: 0; line-height: 1.08; }
+.h-cover { font-size: 168px; }
+.h-xl { font-size: 140px; }
+.h { font-size: 100px; }
+.h-card { font-size: 44px; line-height: 1.15; }
+.lede { font-style: italic; font-size: 38px; line-height: 1.6; }
+.body { font-style: italic; font-size: 32px; line-height: 1.6; }
+.meta { font-style: italic; font-size: 26px; color: var(--ink-78); }
+
+/* 윗줄: 제목 + 오른쪽 작은 꼬리표 + 1.5px 가로줄 */
+.topbar { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 32px; border-bottom: 1.5px solid var(--ink); margin-bottom: 56px; }
+.topbar .tag { font-style: italic; font-size: 28px; padding-bottom: 10px; }
+
+/* 알약 버튼, 각진 꼬리표, 둥근 회차 표시 (모두 선만, 채우지 않음) */
+.pill { display: inline-block; border: 1.5px solid var(--ink); border-radius: 999px; padding: 12px 34px; font-style: italic; font-size: 28px; }
+.rect { display: inline-block; border: 1.5px solid var(--ink); padding: 8px 20px; font-style: italic; font-size: 24px; }
+.badge { display: inline-grid; place-items: center; width: 60px; height: 60px; border: 1.5px solid var(--ink); border-radius: 50%; font-style: italic; font-size: 30px; flex: none; }
+.ed { display: flex; align-items: center; gap: 20px; font-style: italic; font-size: 30px; }
+
+/* 테두리 카드: 위는 실선, 아래는 점선 구분 */
+.card { border: 1.5px solid var(--ink); padding: 40px 44px; display: flex; flex-direction: column; }
+.card .top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 22px; border-bottom: 1px solid var(--ink-32); margin-bottom: 28px; }
+.card .foot { margin-top: auto; padding-top: 22px; border-top: 1px dashed var(--ink-32); }
+
+/* 장부 줄: 가로 구분선만 있는 목록 */
+.ledger .row { display: grid; align-items: center; gap: 40px; padding: 26px 0; border-bottom: 1px solid var(--ink-32); }
+
+/* 큰 기울임 숫자: 표지류 장의 중심 */
+.jumbo { font-family: 'Fraunces', 'Gowun Batang', serif; font-style: italic; font-weight: 400; line-height: 0.86; letter-spacing: -0.02em; }
+
+/* ===========================================
+   ENTRANCE: 장이 보일 때 한 번만 차례로
+   =========================================== */
+.reveal { opacity: 0; transform: translateY(20px); transition: opacity 0.7s var(--ease), transform 0.7s var(--ease); }
+.slide.visible .reveal { opacity: 1; transform: none; }
+.slide.visible .d1 { transition-delay: 0.05s; }
+.slide.visible .d2 { transition-delay: 0.15s; }
+.slide.visible .d3 { transition-delay: 0.25s; }
+.slide.visible .d4 { transition-delay: 0.35s; }
+.slide.visible .d5 { transition-delay: 0.45s; }
+
+/* ===========================================
+   SLIDE-SPECIFIC LAYOUTS
+   =========================================== */
+/* 01 표지 */
+.cover { display: grid; grid-template-columns: 1fr 520px; grid-template-rows: auto 1fr auto; column-gap: 60px; padding-top: 90px; }
+.cover .head { grid-column: 1 / 3; display: flex; justify-content: space-between; align-items: center; }
+.cover .title { align-self: center; }
+.cover .title .lede { margin-top: 44px; }
+.cover .side { align-self: center; text-align: right; }
+.cover .side .jumbo { font-size: 460px; }
+.cover .side .lbl { font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: 0.18em; text-transform: uppercase; margin-top: 10px; }
+.cover .actions { grid-column: 1 / 3; display: flex; gap: 22px; align-items: center; padding-top: 34px; border-top: 1px dashed var(--ink-32); }
+.cover .actions .sep { font-style: italic; font-size: 28px; opacity: 0.7; }
+
+/* 02 로그 장부 */
+.logrows .row { grid-template-columns: 190px 1fr 330px 190px; font-size: 32px; }
+.logrows .t { font-style: italic; }
+.logrows .ev { font-family: var(--display); font-weight: 700; font-size: 34px; text-transform: uppercase; }
+.logrows .ip { font-family: var(--display); font-weight: 700; font-size: 34px; }
+
+/* 03 질문 */
+.question { display: flex; flex-direction: column; justify-content: center; }
+.question .q { font-size: 132px; line-height: 1.15; }
+.question .a { margin-top: 64px; padding-top: 40px; border-top: 1.5px solid var(--ink); display: flex; gap: 60px; align-items: baseline; }
+.question .a .disp { font-size: 60px; }
+
+/* 04 원칙 */
+.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+.rules .card { min-height: 290px; }
+.rules .h-card { margin-bottom: 18px; }
+
+/* 05 흐름 */
+.flow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 34px 30px; }
+.step { border: 1.5px solid var(--ink); padding: 26px 28px; min-height: 210px; display: flex; flex-direction: column; justify-content: space-between; }
+.step .n { font-style: italic; font-size: 26px; color: var(--ink-78); }
+.step .disp { font-size: 40px; line-height: 1.15; }
+.step .rect { align-self: flex-start; font-size: 22px; padding: 4px 14px; }
+.step.human { outline: 1.5px solid var(--ink); outline-offset: 8px; }
+.step.human .disp { color: var(--ink-dp); }
+.flownote { margin-top: 54px; display: flex; gap: 28px; align-items: center; }
+
+/* 06 두 Agent */
+.split { display: grid; grid-template-columns: 1fr 260px 1fr; gap: 44px; align-items: center; }
+.split .card { min-height: 560px; }
+.split li { list-style: none; font-style: italic; font-size: 31px; line-height: 1.5; padding: 16px 0; border-bottom: 1px dashed var(--ink-32); }
+.split li b { font-family: var(--display); font-weight: 700; font-style: normal; font-size: 30px; display: block; }
+.gate { text-align: center; }
+.gate .ring { width: 230px; height: 230px; border: 1.5px solid var(--ink); border-radius: 50%; display: grid; place-items: center; margin: 0 auto; }
+.gate .ring .disp { font-size: 54px; line-height: 1.15; }
+.gate .meta { margin-top: 22px; }
+
+/* 07 위험 등급 */
+.tiers { display: grid; grid-template-columns: repeat(3, 1fr); }
+.tier { padding: 10px 50px 0; border-left: 1px solid var(--ink-32); }
+.tier:first-child { border-left: 0; padding-left: 0; }
+.tier .jumbo { font-size: 300px; }
+.tier .code { font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: 0.18em; text-transform: uppercase; margin: 18px 0 30px; }
+.tier .h-card { margin-bottom: 18px; }
+
+/* 08 SOC Console */
+.shot { display: grid; grid-template-columns: 1080px 1fr; gap: 70px; }
+.shot figure { border: 1.5px solid var(--ink); padding: 14px; align-self: start; }
+.shot img { display: block; width: 100%; }
+.shot figcaption { font-style: italic; font-size: 22px; color: var(--ink-78); margin-top: 14px; }
+.feats .row { grid-template-columns: 60px 1fr; gap: 22px; align-items: start; padding: 22px 0; }
+.feats .n { font-style: italic; font-size: 28px; }
+.feats .disp { font-size: 34px; margin-bottom: 6px; }
+.feats .body { font-size: 27px; line-height: 1.45; }
+
+/* 09 보안 설계 */
+.threats .row { grid-template-columns: 70px 520px 1fr; padding: 22px 0; }
+.threats .n { font-style: italic; font-size: 28px; }
+.threats .disp { font-size: 38px; }
+.threats .body { font-size: 30px; }
+
+/* 10 검증 숫자 */
+.nums { display: grid; grid-template-columns: 0.75fr 1.35fr 1fr 1fr; }
+.nums .cell { padding: 0 40px; border-left: 1px solid var(--ink-32); }
+.nums .cell:first-child { padding-left: 0; border-left: 0; }
+.nums .jumbo { font-size: 136px; white-space: nowrap; }
+.nums .disp { font-size: 36px; margin: 34px 0 14px; }
+.nums .body { font-size: 27px; line-height: 1.5; }
+
+/* 11 실서버에서 찾은 것 */
+.found { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.found .card { min-height: 520px; }
+.found .step-line { display: grid; grid-template-columns: 120px 1fr; gap: 20px; padding: 14px 0; font-size: 30px; }
+.found .step-line .k { font-family: var(--display); font-weight: 700; font-size: 28px; padding-top: 4px; }
+.found .step-line .v { font-style: italic; line-height: 1.5; }
+
+/* 12 공격 분포 그래프: 막대도 선으로만 */
+.dist { display: grid; grid-template-columns: 430px 1fr; gap: 90px; }
+.dist .big .jumbo { font-size: 200px; }
+.dist .big .meta { margin: 8px 0 40px; font-size: 28px; }
+.chart-wrap .meta { font-size: 26px; }
+.chart { position: relative; height: 360px; margin-top: 70px; display: flex; align-items: flex-end; gap: 26px; border-bottom: 1.5px solid var(--ink); }
+.bar { flex: 1; position: relative; border: 1.5px solid var(--ink); border-bottom: 0; height: 0; transition: height 1s var(--ease); }
+.slide.visible .bar { height: var(--h); }
+.bar.over { border-style: dashed; border-color: var(--ink-dp); }
+.bar em { position: absolute; top: -46px; left: 0; right: 0; text-align: center; font-style: italic; font-size: 28px; }
+.bar i { position: absolute; bottom: -50px; left: 0; right: 0; text-align: center; font-style: italic; font-size: 26px; }
+.limit { position: absolute; top: -10px; bottom: 0; border-left: 1.5px dashed var(--ink); }
+.limit span { position: absolute; top: 0; right: 16px; white-space: nowrap; font-style: italic; font-size: 26px; }
+.chart-note { margin-top: 76px; font-size: 30px; }
+
+/* 13 한계와 다음 */
+.limits .row { grid-template-columns: 300px 1fr 200px; padding: 34px 0; }
+.limits .disp { font-size: 46px; }
+.limits .body { font-size: 32px; }
+
+/* 14 마무리 */
+.closing { display: flex; flex-direction: column; justify-content: center; }
+.closing .h-xl { line-height: 1.12; }
+.closing .lede { margin-top: 48px; max-width: 1300px; }
+.closing .actions { margin-top: 70px; display: flex; gap: 22px; }
+
+/* ===========================================
+   화면 밖 조작부와 편집
+   =========================================== */
+.nav-hint { position: fixed; left: 24px; bottom: 18px; font-family: 'Fraunces', 'Gowun Batang', serif; font-style: italic; font-size: 13px; color: var(--ink); opacity: 0.45; z-index: 1000; }
+.counter { font-family: 'Fraunces', serif; font-style: italic; font-size: 13px; color: var(--ink); opacity: 0.6; }
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle { position: fixed; top: 16px; left: 16px; z-index: 10001; font: italic 14px 'Fraunces', 'Gowun Batang', serif; padding: 8px 18px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink); opacity: 0; pointer-events: none; transition: opacity 0.3s ease; }
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+.edit-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+[contenteditable="true"] { outline: 1.5px dashed var(--ink-50); outline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ========== 01 표지 ========== -->
+<section class="slide cover active visible" aria-label="표지">
+    <div class="head reveal d1">
+        <div class="ed"><span class="badge">4</span><span>FDE 양성과정 특강 4강 과제</span></div>
+        <span class="rect">정보보호학과 관점</span>
+    </div>
+    <div class="title">
+        <h1 class="disp h-cover reveal d2">AI는 실행안까지,<br>차단은 사람이.</h1>
+        <p class="lede reveal d3">Zabbix + MCP 보안관제 Agent<br>실제 서버로 들어오는 SSH 공격을 AI가 조사하고, 방화벽은 사람이 승인할 때만 바뀝니다.</p>
+    </div>
+    <div class="side reveal d3">
+        <div class="jumbo">4</div>
+        <div class="lbl">Lecture 04</div>
+    </div>
+    <div class="actions reveal d4">
+        <span class="pill">탐지</span><span class="sep">/</span>
+        <span class="pill">조사</span><span class="sep">/</span>
+        <span class="pill">판정</span><span class="sep">/</span>
+        <span class="pill">사람 승인</span><span class="sep">/</span>
+        <span class="pill">차단</span>
+        <span class="meta" style="margin-left:auto">2026-12-16</span>
+    </div>
+    <div class="pagenum">01</div>
+</section>
+
+<!-- ========== 02 실제 공격 로그 ========== -->
+<section class="slide" aria-label="실제 공격 로그">
+    <div class="topbar reveal d1"><h2 class="disp h">지금도 문을 두드린다</h2><span class="tag">과제 서버 auth.log · 2026-12-16</span></div>
+    <div class="ledger logrows reveal d2">
+        <div class="row"><span class="t">10:20:13</span><span class="ev">root 로그인 시도</span><span class="ip">92.118.39.75</span><span class="rect">인증 전 끊김</span></div>
+        <div class="row"><span class="t">10:21:53</span><span class="ev">root 로그인 시도</span><span class="ip">92.118.39.75</span><span class="rect">인증 전 끊김</span></div>
+        <div class="row"><span class="t">10:23:34</span><span class="ev">root 로그인 시도</span><span class="ip">92.118.39.75</span><span class="rect">인증 전 끊김</span></div>
+        <div class="row"><span class="t">10:26:50</span><span class="ev">admin 계정 추측</span><span class="ip">92.118.39.75</span><span class="rect">없는 사용자</span></div>
+        <div class="row"><span class="t">10:28:19</span><span class="ev">admin 계정 추측</span><span class="ip">92.118.39.75</span><span class="rect">없는 사용자</span></div>
+    </div>
+    <p class="body reveal d3" style="margin-top:44px">같은 IP가 1~2분 간격으로 root와 admin을 번갈아 시도합니다. 인터넷에 열린 서버라면 어디서나 일어나는 일입니다.</p>
+    <div class="pagenum">02</div>
+</section>
+
+<!-- ========== 03 질문 ========== -->
+<section class="slide question" aria-label="질문">
+    <p class="meta reveal d1">이 과제가 답하려는 질문</p>
+    <h2 class="disp q reveal d2">AI에게 방화벽을<br>맡겨도 될까?</h2>
+    <div class="a reveal d3">
+        <span class="disp">조사는 AI에게, 결정은 사람에게</span>
+        <span class="lede">그 경계를 코드로 강제합니다.</span>
+    </div>
+    <div class="pagenum">03</div>
+</section>
+
+<!-- ========== 04 원칙 ========== -->
+<section class="slide" aria-label="핵심 원칙">
+    <div class="topbar reveal d1"><h2 class="disp h">네 가지 원칙</h2><span class="tag">설계 문서 DESIGN.md</span></div>
+    <div class="rules">
+        <div class="card reveal d2"><div class="top"><span class="badge">1</span><span class="rect">권한</span></div><h3 class="disp h-card">보는 Agent와 손대는 Agent를 나눈다</h3><p class="body">보안관제 Agent에는 읽기 도구만 연결합니다.</p></div>
+        <div class="card reveal d3"><div class="top"><span class="badge">2</span><span class="rect">입력</span></div><h3 class="disp h-card">로그는 데이터일 뿐 지시가 아니다</h3><p class="body">로그 속 문장을 UNTRUSTED로 감싸 인젝션을 막습니다.</p></div>
+        <div class="card reveal d4"><div class="top"><span class="badge">3</span><span class="rect">출력</span></div><h3 class="disp h-card">LLM 출력은 코드로 다시 검증한다</h3><p class="body">postcheck가 인용한 로그 줄과 IP를 확인합니다.</p></div>
+        <div class="card reveal d5"><div class="top"><span class="badge">4</span><span class="rect">실행</span></div><h3 class="disp h-card">위험한 조치는 사람이 승인한다</h3><p class="body">prepare 다음 사람 승인, 이 순서로만 실행됩니다.</p></div>
+    </div>
+    <div class="pagenum">04</div>
+</section>
+
+<!-- ========== 05 흐름 ========== -->
+<section class="slide" aria-label="전체 흐름">
+    <div class="topbar reveal d1"><h2 class="disp h">경보에서 차단까지</h2><span class="tag">열 단계, 누가 하는지 함께</span></div>
+    <div class="flow reveal d2">
+        <div class="step"><span class="n">01</span><span class="disp">Zabbix 경보</span><span class="rect">Zabbix</span></div>
+        <div class="step"><span class="n">02</span><span class="disp">자동 수신 10초</span><span class="rect">poll</span></div>
+        <div class="step"><span class="n">03</span><span class="disp">증거 수집</span><span class="rect">AI</span></div>
+        <div class="step"><span class="n">04</span><span class="disp">분류 · IOC</span><span class="rect">AI Haiku</span></div>
+        <div class="step"><span class="n">05</span><span class="disp">판정</span><span class="rect">AI Sonnet</span></div>
+        <div class="step"><span class="n">06</span><span class="disp">출력 검증</span><span class="rect">코드</span></div>
+        <div class="step"><span class="n">07</span><span class="disp">교차 검증</span><span class="rect">AI Opus</span></div>
+        <div class="step"><span class="n">08</span><span class="disp">차단 실행안</span><span class="rect">AI</span></div>
+        <div class="step human"><span class="n">09</span><span class="disp">사람 승인</span><span class="rect">사람</span></div>
+        <div class="step"><span class="n">10</span><span class="disp">ipset 차단</span><span class="rect">방화벽</span></div>
+    </div>
+    <div class="flownote reveal d3"><span class="pill">사람 검토로 넘김</span><span class="body">두 모델의 판정이 다르거나 오류가 나면, 실행안 없이 사람에게 갑니다.</span></div>
+    <div class="pagenum">05</div>
+</section>
+
+<!-- ========== 06 두 Agent ========== -->
+<section class="slide" aria-label="권한 분리">
+    <div class="topbar reveal d1"><h2 class="disp h">보는 쪽과 손대는 쪽</h2><span class="tag">MCP 서버 3개</span></div>
+    <div class="split">
+        <div class="card reveal d2">
+            <div class="top"><h3 class="disp h-card">보안관제 Agent</h3><span class="rect">읽기 전용</span></div>
+            <ul>
+                <li><b>zabbix_mcp</b>경보, 이벤트, 항목 기록, 호스트 상태</li>
+                <li><b>seclog_mcp</b>auth·웹 로그, 열린 포트, 로그인 기록</li>
+                <li><b>Zabbix 토큰</b>읽기 메서드 5개만 허용된 전용 역할</li>
+            </ul>
+        </div>
+        <div class="gate reveal d3"><div class="ring"><span class="disp">사람<br>승인</span></div><p class="meta">이 문을 지나야만<br>방화벽이 바뀝니다</p></div>
+        <div class="card reveal d4">
+            <div class="top"><h3 class="disp h-card">침해대응 Agent</h3><span class="rect">실행안만</span></div>
+            <ul>
+                <li><b>action_mcp</b>prepare_block_ip, 1~1440분</li>
+                <li><b>거부 목록</b>관리자 대역, 사설 IP, 로그에 없는 IP</li>
+                <li><b>도구 고정</b>도구 해시가 바뀌면 시작하지 않음</li>
+            </ul>
+        </div>
+    </div>
+    <div class="pagenum">06</div>
+</section>
+
+<!-- ========== 07 위험 등급 ========== -->
+<section class="slide" aria-label="위험 등급">
+    <div class="topbar reveal d1"><h2 class="disp h">위험할수록 사람이 깊이</h2><span class="tag">policy.json action_tiers</span></div>
+    <div class="tiers">
+        <div class="tier reveal d2"><div class="jumbo">1</div><div class="code">T1 · none, escalate</div><h3 class="disp h-card">보고만 합니다</h3><p class="body">자동으로 처리하고, 사람은 기록을 나중에 읽습니다.</p></div>
+        <div class="tier reveal d3"><div class="jumbo">2</div><div class="code">T2 · block_ip</div><h3 class="disp h-card">교차 검증 후 사람 승인</h3><p class="body">버튼 한 번. 기간은 AI 제안, 24시간, 영구 중에서 고릅니다.</p></div>
+        <div class="tier reveal d4"><div class="jumbo">3</div><div class="code">T3 · lock_account</div><h3 class="disp h-card">자동화하지 않습니다</h3><p class="body">계정 잠금은 사람이 직접 판단하고 실행합니다.</p></div>
+    </div>
+    <div class="pagenum">07</div>
+</section>
+
+<!-- ========== 08 SOC Console ========== -->
+<section class="slide" aria-label="SOC Console">
+    <div class="topbar reveal d1"><h2 class="disp h">사람이 결정하는 화면</h2><span class="tag">SOC Console</span></div>
+    <div class="shot">
+        <figure class="reveal d2">
+            <img src="assets/console.jpg" alt="SOC Console 실제 화면: 92.118.39.75 차단 승인 대기, 처리 기록과 로그 원문">
+            <figcaption>실제 서버 화면, 2026-12-16 10:11. 92.118.39.75를 1시간 막는 실행안이 승인을 기다립니다.</figcaption>
+        </figure>
+        <div class="ledger feats reveal d3">
+            <div class="row"><span class="n">i.</span><div><div class="disp">결정할 것</div><p class="body">승인 대기와 AI가 넘긴 사건을 맨 위에</p></div></div>
+            <div class="row"><span class="n">ii.</span><div><div class="disp">확실한 공격</div><p class="body">AI 실행안을 버튼 한 번으로 승인</p></div></div>
+            <div class="row"><span class="n">iii.</span><div><div class="disp">애매한 사건</div><p class="body">요원이 직접 1시간·24시간·영구 차단</p></div></div>
+            <div class="row"><span class="n">iv.</span><div><div class="disp">처리 기록</div><p class="body">누가 무엇을 했는지 보고, 바로 해제</p></div></div>
+        </div>
+    </div>
+    <div class="pagenum">08</div>
+</section>
+
+<!-- ========== 09 보안 설계 ========== -->
+<section class="slide" aria-label="보안 설계">
+    <div class="topbar reveal d1"><h2 class="disp h">AI가 틀려도 안전하게</h2><span class="tag">위협과 막는 방법</span></div>
+    <div class="ledger threats reveal d2">
+        <div class="row"><span class="n">01</span><span class="disp">로그 속 인젝션</span><span class="body">UNTRUSTED로 감싸고, 관제 Agent에는 쓰기 도구가 없음</span></div>
+        <div class="row"><span class="n">02</span><span class="disp">엉뚱한 IP 차단</span><span class="body">보호 대역 거부, 경보 IP와 다르면 사람 검토</span></div>
+        <div class="row"><span class="n">03</span><span class="disp">AI 판정 오류</span><span class="body">다른 모델로 교차 검증, 실행은 항상 승인 뒤</span></div>
+        <div class="row"><span class="n">04</span><span class="disp">오래된 실행안</span><span class="body">2시간이 지나면 만료되어 승인 불가</span></div>
+        <div class="row"><span class="n">05</span><span class="disp">MCP 도구 변조</span><span class="body">도구 이름·설명·인자의 해시를 고정</span></div>
+        <div class="row"><span class="n">06</span><span class="disp">비용 폭주</span><span class="body">사건당 호출 예산과 하루 처리 상한</span></div>
+    </div>
+    <div class="pagenum">09</div>
+</section>
+
+<!-- ========== 10 검증 숫자 ========== -->
+<section class="slide" aria-label="검증 결과">
+    <div class="topbar reveal d1"><h2 class="disp h">확인한 숫자</h2><span class="tag">테스트와 실서버</span></div>
+    <div class="nums">
+        <div class="cell reveal d2"><div class="jumbo">81</div><div class="disp">자동 테스트 통과</div><p class="body">승인, 만료, 해제, 복원, 인젝션 방어</p></div>
+        <div class="cell reveal d3"><div class="jumbo">30/30</div><div class="disp">평가셋 판정 일치</div><p class="body">Eval v1 Run-01, 건당 평균 12.7초</p></div>
+        <div class="cell reveal d4"><div class="jumbo">17초</div><div class="disp">공격에서 AI 수신까지</div><p class="body">서버 자신에게 SSH 실패 12회 재현</p></div>
+        <div class="cell reveal d5"><div class="jumbo">1분</div><div class="disp">수신에서 승인 대기까지</div><p class="body">두 모델 일치, LLM 5회 호출 (약 1분)</p></div>
+    </div>
+    <div class="pagenum">10</div>
+</section>
+
+<!-- ========== 11 실서버에서 찾은 것 ========== -->
+<section class="slide" aria-label="실서버에서 찾은 것">
+    <div class="topbar reveal d1"><h2 class="disp h">실서버가 알려 준 것</h2><span class="tag">2026-12-16 시험 두 번</span></div>
+    <div class="found">
+        <div class="card reveal d2">
+            <div class="top"><h3 class="disp h-card">권한 결함</h3><span class="rect">09:31</span></div>
+            <div class="step-line"><span class="k">무엇</span><span class="v">보고서 폴더의 파일 하나가 root 소유라 Agent가 쓰지 못함</span></div>
+            <div class="step-line"><span class="k">결과</span><span class="v">경보는 사라지지 않고 "오류, 사람에게 넘김"으로 남음</span></div>
+            <div class="foot"><span class="body">설치 스크립트를 고쳐 다시 생기지 않게 함</span></div>
+        </div>
+        <div class="card reveal d3">
+            <div class="top"><h3 class="disp h-card">엉뚱한 대상</h3><span class="rect">10:11</span></div>
+            <div class="step-line"><span class="k">무엇</span><span class="v">AI가 경보 원인 대신 같은 시간대의 다른 공격자를 고름</span></div>
+            <div class="step-line"><span class="k">결과</span><span class="v">이번엔 실제 공격자였지만, 설계 의도와 어긋남</span></div>
+            <div class="foot"><span class="body">경보 IP와 다르면 사람 검토로 넘기는 장치 추가</span></div>
+        </div>
+    </div>
+    <div class="pagenum">11</div>
+</section>
+
+<!-- ========== 12 공격 분포 ========== -->
+<section class="slide" aria-label="공격 분포">
+    <div class="topbar reveal d1"><h2 class="disp h">많은데, 경보는 한 번</h2><span class="tag">2026-12-16 00~10시</span></div>
+    <div class="dist">
+        <div class="big reveal d2">
+            <div class="jumbo">355</div><p class="meta">SSH 공격 기록 (줄)</p>
+            <div class="jumbo">1</div><p class="meta">5분 10회 기준을 넘은 때</p>
+        </div>
+        <div class="chart-wrap reveal d3">
+            <p class="meta">5분 동안의 공격 횟수별 묶음 수, 모두 94개</p>
+            <div class="chart" id="chart">
+                <div class="bar" style="--h:17%"><em>7</em><i>1회</i></div>
+                <div class="bar" style="--h:10%"><em>4</em><i>2회</i></div>
+                <div class="bar" style="--h:100%"><em>41</em><i>3회</i></div>
+                <div class="bar" style="--h:49%"><em>20</em><i>4회</i></div>
+                <div class="bar" style="--h:17%"><em>7</em><i>5회</i></div>
+                <div class="bar" style="--h:29%"><em>12</em><i>6회</i></div>
+                <div class="bar" style="--h:3%"><em>1</em><i>7회</i></div>
+                <div class="bar" style="--h:3%"><em>1</em><i>8회</i></div>
+                <div class="bar over" style="--h:3%"><em>1</em><i>11회+</i></div>
+                <div class="limit" id="limit"><span>경보 기준</span></div>
+            </div>
+            <p class="body chart-note">봇은 1~2분에 한 번씩 천천히 시도합니다. 그래서 IP별 1시간 20회 규칙(SEC-SSH-002)을 더하고 있습니다.</p>
+        </div>
+    </div>
+    <div class="pagenum">12</div>
+</section>
+
+<!-- ========== 13 한계와 다음 ========== -->
+<section class="slide" aria-label="한계와 다음 단계">
+    <div class="topbar reveal d1"><h2 class="disp h">아직 남은 것</h2><span class="tag">한계와 다음 단계</span></div>
+    <div class="ledger limits reveal d2">
+        <div class="row"><span class="disp">단일 서버</span><span class="body">Zabbix와 감시 대상이 같아 서버가 죽으면 경보도 멈춤</span><span class="rect">설계만 함</span></div>
+        <div class="row"><span class="disp">탐지 범위</span><span class="body">SSH와 설정 파일 변조 위주, 포트 스캔·웹 공격은 아직</span><span class="rect">규칙 2개</span></div>
+        <div class="row"><span class="disp">느린 공격</span><span class="body">IP별 1시간 20회 규칙, 서버 쪽 설치 끝</span><span class="rect">등록 남음</span></div>
+        <div class="row"><span class="disp">실서버 승인</span><span class="body">승인·해제·재부팅 복원은 테스트로만 확인</span><span class="rect">사람이 시험</span></div>
+    </div>
+    <div class="pagenum">13</div>
+</section>
+
+<!-- ========== 14 마무리 ========== -->
+<section class="slide closing" aria-label="마무리">
+    <div class="ed reveal d1"><span class="badge">4</span><span>Zabbix + MCP 보안관제 Agent</span></div>
+    <h2 class="disp h-xl reveal d2" style="margin-top:56px">AI는 실행안까지,<br>차단은 사람이.</h2>
+    <p class="lede reveal d3">AI가 빠르게 조사하고, 코드가 검증하고, 사람이 마지막 버튼을 누릅니다.</p>
+    <div class="actions reveal d4"><span class="pill">질문 받습니다</span><span class="pill">SOC Console 시연</span></div>
+    <div class="pagenum">14</div>
+</section>
+
+</main>
+</div>
+
+<div class="nav-hint">← → 로 넘기기 · E 편집</div>
+<div class="deck-controls"><span class="counter" id="counter">1 / 14</span></div>
+<div class="edit-hotzone" aria-hidden="true"></div>
+<button class="edit-toggle" id="editToggle" title="편집 (E)">편집</button>
+
+<script>
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   화면에 맞춰 1920×1080 무대를 통째로 확대·축소하고, 키보드·휠·터치로 넘김
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.stage = document.getElementById('deckStage');
+        this.current = 0;
+        this.wheelLock = false;
+        this.scale();
+        window.addEventListener('resize', () => this.scale());
+        document.addEventListener('keydown', (e) => this.onKey(e));
+        window.addEventListener('wheel', (e) => this.onWheel(e), { passive: true });
+        let x0 = null;
+        window.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+        window.addEventListener('touchend', (e) => {
+            if (x0 === null) return;
+            const dx = e.changedTouches[0].clientX - x0;
+            if (Math.abs(dx) > 50) this.go(this.current + (dx < 0 ? 1 : -1));
+            x0 = null;
+        });
+        const start = parseInt(location.hash.slice(1), 10);
+        this.go(Number.isFinite(start) ? start - 1 : 0);
+        this.placeLimit();
+    }
+    scale() {
+        const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+        this.stage.style.transform = `translate(${(innerWidth - 1920 * f) / 2}px, ${(innerHeight - 1080 * f) / 2}px) scale(${f})`;
+    }
+    // 경보 기준선(10회)을 8회 막대와 11회+ 막대 사이에 둔다
+    placeLimit() {
+        const bars = document.querySelectorAll('#chart .bar');
+        const a = bars[7], b = bars[8];
+        document.getElementById('limit').style.left = `${(a.offsetLeft + a.offsetWidth + b.offsetLeft) / 2}px`;
+    }
+    onKey(e) {
+        if (e.target.isContentEditable) return;
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.go(this.current + 1); }
+        if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.go(this.current - 1); }
+        if (e.key === 'Home') this.go(0);
+        if (e.key === 'End') this.go(this.slides.length - 1);
+    }
+    onWheel(e) {
+        if (this.wheelLock || Math.abs(e.deltaY) < 30) return;
+        this.wheelLock = true;
+        this.go(this.current + (e.deltaY > 0 ? 1 : -1));
+        setTimeout(() => { this.wheelLock = false; }, 700);
+    }
+    go(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, k) => {
+            s.classList.toggle('active', k === this.current);
+            s.classList.toggle('visible', k === this.current);
+        });
+        document.getElementById('counter').textContent = `${this.current + 1} / ${this.slides.length}`;
+        history.replaceState(null, '', `#${this.current + 1}`);
+    }
+}
+const deck = new SlidePresentation();
+
+/* ===========================================
+   INLINE EDITOR
+   왼쪽 위 모서리 또는 E 키로 켜고 끔, 고친 글은 이 브라우저(localStorage)에 저장
+   =========================================== */
+const toggle = document.getElementById('editToggle');
+const hotzone = document.querySelector('.edit-hotzone');
+const editor = {
+    isActive: false,
+    key: 'soc-deck-longtable',
+    targets() { return document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide li, .slide .disp, .slide .body, .slide .rect, .slide .pill, .slide .tag'); },
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        this.targets().forEach((el) => { el.contentEditable = this.isActive ? 'true' : 'false'; });
+        toggle.classList.toggle('active', this.isActive);
+        toggle.textContent = this.isActive ? '편집 끝내기' : '편집';
+        if (!this.isActive) this.save();
+    },
+    save() { localStorage.setItem(this.key, JSON.stringify([...this.targets()].map((el) => el.innerHTML))); },
+    restore() {
+        const saved = JSON.parse(localStorage.getItem(this.key) || 'null');
+        const els = [...this.targets()];
+        if (saved && saved.length === els.length) els.forEach((el, i) => { el.innerHTML = saved[i]; });
+    },
+};
+editor.restore();
+let hideTimeout = null;
+const hideLater = () => { hideTimeout = setTimeout(() => { if (!editor.isActive) toggle.classList.remove('show'); }, 400); };
+toggle.addEventListener('click', () => editor.toggleEditMode());
+hotzone.addEventListener('click', () => editor.toggleEditMode());
+hotzone.addEventListener('mouseenter', () => { clearTimeout(hideTimeout); toggle.classList.add('show'); });
+hotzone.addEventListener('mouseleave', hideLater);
+toggle.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+toggle.addEventListener('mouseleave', hideLater);
+document.addEventListener('keydown', (e) => {
+    if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable) editor.toggleEditMode();
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); editor.save(); }
+});
+</script>
+</body>
+</html>

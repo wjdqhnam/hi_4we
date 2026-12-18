@@ -1,0 +1,14 @@
+{
+  "get_active_problems": "1ee5ce9534ee855ec8ba566e13605a85ab2a0fc4113a0d476f1458982eb5b4af",
+  "get_event_detail": "2c81783a55b4ece8f089dccd4c7959c72bd3dd2c9ada9f7bad3b8a9a2c13973c",
+  "get_item_history": "5219c0b4b7bf538ed8dd48219b0f87d1a6038135ff7b4007e77b1b8ddb37813a",
+  "get_host_status": "feb5cd280756609366a0d90cc30ddcad060c1b0195922ee140753bb077a2fc12",
+  "search_auth_log": "04c25328ffcfbb1f00bc4d26fd38e4c8af81e037cf245966f1e87e3669123bb2",
+  "search_web_log": "eef5c8069830f7ba9132dbd606af17bea5e86df16a21d0023314d8b69cd01299",
+  "list_listening_ports": "4c1783f375e3e8883e1d4f99f6c46fff4e41606940e4da993e4c4a8b5df869ec",
+  "list_recent_logins": "50c713fe6a94498612b3c01ad1a022a2581046e5dd2b9a7220987706156211c4",
+  "get_package_versions": "42470bd8d0983fd4339ddec7d7c449ab1f2f47274919d9a1a06453a8fb7b45d3",
+  "prepare_block_ip": "eeab7ee38e5f45c8d7ce2e5c215caed3cbff6c2bc55117e824c88e1a6645fd4a",
+  "list_actions": "8ffcb8ff80d49c0ed16b5f1aaa7dab1b25f7fd8a7609a010323c6e531be3ad8d",
+  "check_blocked_ip": "e2b906b86048a5f04e197bac9d72aabcc678e4a137cb679f5d3754eb915c7a10"
+}
